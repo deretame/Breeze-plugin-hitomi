@@ -122,7 +122,7 @@ export async function fetchWhole(url: string, timeoutMs = 30000): Promise<Uint8A
 // ---------------------------------------------------------------------------
 
 /** gg.b：galleries 索引版本对应的图片目录前缀，变化时从 gg.js 同步。 */
-const GG_B = "1791547201/";
+const GG_B = "1796202002/";
 /** gg.s：hash 尾部 1.5 字节 → 十进制目录。 */
 function ggS(hash: string): string {
   const m = /(..)(.)$/.exec(hash);
@@ -131,12 +131,12 @@ function ggS(hash: string): string {
 }
 
 /**
- * gg.m：12 bit 输入 → 0/1（图片子域名二选一）。hitomi gg.js 是 1984 个 case 的
- * switch，本表逐位打包（bit i = gg.m(i)），生成自 2026-10-09 的 gg.js。
+ * gg.m：12 bit 输入 → 0/1（图片子域名二选一）。hitomi gg.js 是 2112 个 case 的
+ * switch，本表逐位打包（bit i = gg.m(i)），生成自 2026-12-02 的 gg.js。
  * gg.js 更新时用仓库脚本从新版 gg.js 重新生成此字符串。
  */
 const GG_M_BITS =
-  "lUyf5mgAELERdNGVlktnoMaiQGRlSiQsnoBLzpiZJnKV4/F8F1CczWNQPsM0wawPNYQ+jsZWaIAUzMzQs4Z+tsLsSLm9+UkQC45jK+GfhIi/hcT23jxitMms2mr3TbMgl75Z23lSFeE4K3cc6EqynTlPPgCmUzWaCYFNvlIClOQAtPuWJQvlAt8YnEEZ2DUIpndsmsKPYcnX7Roj1HwSO8ruV44p1tlaekGpRavM/KzKVC6bl80JFTYTK4XSOrcSvgo9BEvI2QmuURCkZaLi9LAZarTMrRwkQw1tH0o3p430tOHUOIbskbJgnoZCtnhwVHpWJAlxYqNZ9SfFAvANkJioddja3+ExYnsrObCw56iQoj/bQ3236vLvKQIh9ky8Riyo0Z5I3AUYxFtAeiESHmbbtP5IGOpeHgQ5VhniCe4qZrA9qYnU7ZwwTfJrDwlbaTX9qhuwiq1/WnkgGClyDjyXoeXxQ0B2pslnLBNMPw26UOC4rs0+jVUV1wSuS01RyOYByhtKTOh9YbiWCUaA1Pi+Bovjv2yCqp7H9dYjUVhJLiy9z3HRjs0N92VZGKr8EWDhVONJ2d8kvhvg9r7o72X6fTI33SPe0itJapMmFBalJ72MZnCKOcA47elpHJkBaOUtmlAomXUGieJeH6S4eXWPyjHxdgOe84tnn/fmpGU=";
+  "TyAVEcXsmO1X1v3lZqTsB4gHZaiIA1T99NdefJ8Kfz0E4cPCruzSStau+QCewmKiUnxj3pHBB894NdYTmM0dhAL6grEROSeNOcQkTuYdQcmViUjlkobaHfpQ5pBTECVWyJUHVBmcffnN434bEReN6Q/MCJw3zFD8YzROjRC3Xjj14bRgz6/0w/kvhi9TA7dGkKehFdtMZUkVn5yDHU0IJWbiyZ16QgGfxBjnA2qfB2mLFdvUlOe9czi8wkk4CPVkFbuV1QnJiLUH79nPsEd/FAuW5TRVtvrZ0vjUhzaF7cYKeMoOoEvonLGeFGut0jfWOOUpOUIkqCLQS7Hmg+QkrkdSOWxMQjFwWbdViI/zBuR/aaKfOapHjZFdyVQFgL4zv2H2LF3JMyA/HqlMGofa5xWnYvm0ei2p+m/IcRpu7zaO+peArB3Tdar49zDlmcMGtFmOvcZ437ToGPh8MNUniu+TkE5fZbBkhS5FygkKzO0bKlQLKiEJ1TfkrABWGNgHBd4hlgZZ8air+XCUp0i6syjRLmBAeA/CIGv6cECzFvY9sqZbiBZ0BaAcnMlF/600/5zUD1A7EV/gYq9/QBrkOrJAKtFOHiUabMSoFZkKYEkAoSWR2UmUvDqp8v3kdLijrvnA/sblJXZ8V4fJvWYfEMC37qDwTGmADQKKVwGrMQk=";
 
 let ggMTable: Uint8Array | null = null;
 
@@ -158,19 +158,31 @@ export function imageSubdomain(hash: string): number {
   return 1 + ggM(g);
 }
 
+/** 原图 URL 构造：host 为 `w1`/`w2` 等子域名，路径前缀随 gg.b 更新。 */
+export function fullImageUrl(host: string, hash: string, ext: string): string {
+  const h = toText(hash).toLowerCase();
+  return `https://${host}.${IMAGE_DOMAIN}/${GG_B}${ggS(h)}/${h}.${ext}`;
+}
+
 /** 原图（webp 优先，avif 兜底由调用方按 hasavif 决定扩展名）。 */
 export function imageUrl(hash: string, ext = "webp"): string {
   const h = toText(hash).toLowerCase();
-  const sub = imageSubdomain(h);
-  return `https://w${sub}.${IMAGE_DOMAIN}/${GG_B}${ggS(h)}/${h}.${ext}`;
+  return fullImageUrl(`w${imageSubdomain(h)}`, h, ext);
 }
 
-/** 缩略图：`tn` 域 + `real_full_path_from_hash`（尾 1.5 字节目录）。 */
-export function thumbUrl(hash: string, ext = "webp"): string {
+/**
+ * 缩略图：`tn` 域 + `real_full_path_from_hash`（尾 1.5 字节目录）。
+ * `variant` 默认 `webpbigtn`（仅封面存在）；普通页用 `webpsmalltn`。
+ */
+export function thumbUrl(
+  hash: string,
+  ext = "webp",
+  variant: "webpbigtn" | "webpsmalltn" | "webpsmallsmalltn" = "webpbigtn",
+): string {
   const h = toText(hash).toLowerCase();
   const m = /^(.*)(..)(.)$/.exec(h);
   const path = m ? `${m[3]}/${m[2]}/${h}` : h;
-  return `https://tn.${IMAGE_DOMAIN}/webpbigtn/${path}.${ext}`;
+  return `https://tn.${IMAGE_DOMAIN}/${variant}/${path}.${ext}`;
 }
 
 // ---------------------------------------------------------------------------

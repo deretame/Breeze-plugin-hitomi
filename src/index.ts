@@ -20,6 +20,9 @@ import type {
   ImageItem,
   InfoContract,
   MetadataListItem,
+  PreviewContentContract,
+  PreviewItem,
+  PreviewPayload,
   ReadSnapshotContract,
   ReadSnapshotPayload,
   RecommendItem,
@@ -39,6 +42,7 @@ import {
   fetchGalleries,
   fetchGallery,
   fetchNozomiPage,
+  fullImageUrl,
   imageSubdomain,
   imageUrl,
   nozomiListUrl,
@@ -51,6 +55,7 @@ import { searchGalleryIds } from "./search";
 
 const MAIN_CHAPTER_ID = "main";
 const IMAGE_HOSTS = [1, 2, 3] as const;
+const PREVIEW_PAGE_SIZE = 20;
 
 // ---------------------------------------------------------------------------
 // mappers
@@ -242,6 +247,22 @@ function chapterWithPages(g: HitomiGallery): ChapterWithPages {
   return { ...chapterSummary(g), pages: buildPages(g) };
 }
 
+/** 预览条目：url 用缩略图保证翻页速度，完整页图 URL 放 extern。 */
+function buildPreviewItems(g: HitomiGallery): PreviewItem[] {
+  return buildPages(g).map((page) => {
+    const extern = asRecord(page.extern);
+    const hash = toText(extern.hash);
+    return {
+      id: page.id,
+      name: page.name,
+      path: page.path,
+      // 普通页没有 webpbigtn（仅封面生成），必须用列表缩略图。
+      url: hash ? thumbUrl(hash, "webp", "webpsmalltn") : page.url,
+      extern: { ...extern, page: toNumber(page.id), imageUrl: page.url },
+    };
+  });
+}
+
 function normalDetail(g: HitomiGallery): ComicDetailNormal {
   const id = galleryId(g);
   const title = galleryTitle(g);
@@ -256,7 +277,7 @@ function normalDetail(g: HitomiGallery): ComicDetailNormal {
     date ? createActionItem(date) : null,
   ].filter((a): a is ActionItem => a !== null);
 
-  return {
+  const normal: ComicDetailNormal = {
     comicInfo: {
       id,
       title,
@@ -290,6 +311,9 @@ function normalDetail(g: HitomiGallery): ComicDetailNormal {
     allowDownload: true,
     extern: {},
   };
+
+  if (files.length > 0) normal.preview = { enabled: true };
+  return normal;
 }
 
 function pagingOf(
@@ -441,6 +465,38 @@ async function getComicDetail(payload: ComicDetailPayload = {}): Promise<ComicDe
   };
 }
 
+async function getPreview(payload: PreviewPayload = {}): Promise<PreviewContentContract> {
+  const comicId = toText(payload.comicId);
+  if (!comicId) throw new Error("comicId 不能为空");
+  const gallery = await fetchGallery(comicId);
+  if (!toText(gallery.id)) throw new Error(`画廊 ${comicId} 不存在`);
+
+  const items = buildPreviewItems(gallery);
+  const total = items.length;
+  const pageCount = Math.max(1, Math.ceil(total / PREVIEW_PAGE_SIZE));
+  const page = Math.min(Math.max(1, toNumber(payload.page, 1)), pageCount);
+  const start = (page - 1) * PREVIEW_PAGE_SIZE;
+  const pageItems = items.slice(start, start + PREVIEW_PAGE_SIZE);
+
+  return {
+    source: PLUGIN_ID,
+    comicId: galleryId(gallery),
+    extern: payload.extern ?? null,
+    scheme: { version: "1.0.0", type: "previewContent", source: PLUGIN_ID },
+    data: {
+      preview: {
+        items: pageItems,
+        paging: {
+          page,
+          pages: pageCount,
+          total,
+          hasReachedMax: page >= pageCount || pageItems.length === 0,
+        },
+      },
+    },
+  };
+}
+
 async function comicChapter(
   payload: ReadSnapshotPayload | ChapterPayload = {},
 ): Promise<{ gallery: HitomiGallery; summary: ChapterSummary }> {
@@ -523,14 +579,10 @@ async function fetchImageBytes(
     const hosts = asArray<string | number>(extern.hosts);
     const subs = hosts.length > 0 ? hosts : [`w${imageSubdomain(hash)}`];
     for (const host of subs) {
-      candidates.push(
-        `https://${host}.gold-usergeneratedcontent.net/1791547201/${imagePathSuffix(hash)}.webp`,
-      );
+      candidates.push(fullImageUrl(String(host), hash, "webp"));
     }
     for (const host of subs) {
-      candidates.push(
-        `https://${host}.gold-usergeneratedcontent.net/1791547201/${imagePathSuffix(hash)}.jpg`,
-      );
+      candidates.push(fullImageUrl(String(host), hash, "jpg"));
     }
   }
   const primary = toText(payload.url);
@@ -558,13 +610,6 @@ async function fetchImageBytes(
     }
   }
   throw new Error(`图片下载失败${lastError ? `: ${lastError}` : ""}`);
-}
-
-function imagePathSuffix(hash: string): string {
-  const h = hash.toLowerCase();
-  const m = /(..)(.)$/.exec(h);
-  const dir = m ? parseInt(m[2] + m[1], 16).toString(10) : "0";
-  return `${dir}/${h}`;
 }
 
 async function getAdvancedSearchScheme(): Promise<AdvancedSearchContract> {
@@ -806,6 +851,7 @@ export default {
   getInfo,
   searchComic,
   getComicDetail,
+  getPreview,
   getReadSnapshot,
   getChapter,
   getDownloadConcurrency,
