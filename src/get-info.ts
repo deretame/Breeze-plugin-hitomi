@@ -5,7 +5,7 @@ export function buildPluginInfo(): InfoContract {
   return {
     name: "hitomi",
     uuid: PLUGIN_ID,
-    iconUrl: "https://hitomi.la/favicon.ico",
+    iconUrl: "https://raw.githubusercontent.com/deretame/Breeze-plugin-hitomi/main/assets/icon.png",
     describe: "hitomi.la 漫画源插件",
     version: "0.2.1",
     home: "https://hitomi.la",
