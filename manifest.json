@@ -1,7 +1,7 @@
 {
   "name": "hitomi",
   "uuid": "c8f3a1e2-7b4d-4e9a-8f2c-1d5a7b9e3f6a8",
-  "iconUrl": "https://hitomi.la/favicon.ico",
+  "iconUrl": "https://raw.githubusercontent.com/deretame/Breeze-plugin-hitomi/main/assets/icon.png",
   "describe": "hitomi.la 漫画源插件",
   "version": "0.2.1",
   "home": "https://hitomi.la",
